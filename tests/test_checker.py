@@ -63,6 +63,22 @@ def test_time_ranges():
     assert check(reference, "Support replies within ten days.")[0]["verdict"] == "unsupported"
 
 
+def test_adjacent_exception():
+    rule = "All speakers qualify for replacement."
+    exception = "This excludes refurbished models."
+    reference = f"{rule} {exception} Delivery is free."
+    for claim, verdict in [
+        ("Refurbished speakers qualify for replacement.", "contradicted"),
+        ("Refurbished speakers do not qualify for replacement.", "supported"),
+        (rule, "contradicted"),
+        ("Speakers qualify for replacement.", "partial"),
+    ]:
+        result = check(reference, claim)[0]
+        assert result["verdict"] == verdict
+        assert result["matched_excerpt"].splitlines() == [rule, exception]
+    assert check(reference, "Delivery is free.")[0]["verdict"] == "supported"
+
+
 def test_cli_file_and_raw_text(tmp_path):
     path = tmp_path / "policy.txt"
     path.write_text(POLICY, encoding="utf-8")

@@ -45,4 +45,6 @@ For example, a promise of delivery within five days is **partial** against a ten
 
 “Free shipping” and “waived postage” share no words, so a valid paraphrase can score as unsupported. Conversely, exchanging the buyer and seller in a sentence can preserve every word while reversing who owes a refund. The checker also compares quantities in mention order and handles only simple negation.
 
-For v2, I would retrieve a sentence together with its neighboring exception. That would let a claim about refurbished speakers be checked against both “All speakers qualify for replacement” and “This excludes refurbished models.”
+The checker groups an explicit follow-up such as “This excludes refurbished models” with the immediately preceding rule. It quotes both sentences when checking replacement eligibility. This heuristic handles phrases starting with “This excludes”, “This does not apply to”, or “Except for”. More distant exceptions and indirect wording can still be missed.
+
+With more time I would track who performs each action, starting with paired tests for “the buyer pays the seller” and “the seller pays the buyer.”

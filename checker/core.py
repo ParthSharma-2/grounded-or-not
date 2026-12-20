@@ -5,7 +5,7 @@ from decimal import Decimal
 
 
 STOP = set("a an the of to for is are was were be can may must will in on at by "
-           "as and or if only within up it its their your our you we they".split())
+           "as and or if only within up it its their your our you we they do does".split())
 BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 SENTENCE = re.compile(r"(?<=[.!?;])\s+")
 # Split coordinated clauses when the second has an explicit subject.
@@ -50,13 +50,26 @@ def _quantity(match):
     return unit, low, high
 
 
+EXCEPTION = re.compile(r"(?:this (?:excludes|does not apply to)|except for) (.+?)[.!?]?$", re.I)
+
+
+def _excerpts(reference):
+    excerpts = []
+    for sentence in split_claims(reference):
+        if excerpts and EXCEPTION.fullmatch(sentence):
+            excerpts[-1] += "\n" + sentence
+        else:
+            excerpts.append(sentence)
+    return excerpts
+
+
 def rank_excerpts(claim, reference):
     """Return excerpts with shared terms, strongest first, in source order on ties."""
     terms = _terms(claim)
     vocabulary = set(terms)
     pairs = set(zip(terms, terms[1:]))
     matches = []
-    for excerpt in split_claims(reference):
+    for excerpt in _excerpts(reference):
         words = _terms(excerpt)
         shared = vocabulary.intersection(words)
         if shared:
@@ -104,12 +117,40 @@ def _classify(claim, excerpt):
     return "supported", "The topic, qualifiers, and polarity match the excerpt."
 
 
+def _with_context(claim, excerpt):
+    parts = split_claims(excerpt)
+    if len(parts) < 2:
+        return _classify(claim, excerpt)
+    rule = parts[0]
+    verdict, reason = _classify(claim, rule)
+    for exception in parts[1:]:
+        group = EXCEPTION.fullmatch(exception)[1]
+        # "Refurbished models" can qualify "speakers" in the preceding rule.
+        qualifiers = set(_terms(group)) - set(_terms(rule)) - {"items", "models", "products"}
+        if qualifiers and qualifiers <= set(_terms(claim)):
+            scoped = re.sub(r"^all\s+", "", rule, flags=re.I)
+            # Compare with the rule as it would apply to this excluded group.
+            scoped = " ".join(sorted(qualifiers)) + " " + scoped
+            scoped_verdict, _ = _classify(claim, scoped)
+            if scoped_verdict == "supported":
+                return "contradicted", f"The policy explicitly excludes {group}."
+            if NEGATION.search(_normalize(claim)) and _classify(
+                NEGATION.sub("", _normalize(claim)), scoped
+            )[0] == "supported":
+                return "supported", f"The policy explicitly excludes {group}."
+    if verdict == "supported":
+        if re.search(r"\b(all|every)\b", claim, re.I):
+            return "contradicted", "The universal claim includes the explicitly excluded group."
+        return "partial", "The claim omits the adjacent policy exception."
+    return verdict, reason
+
+
 def check(reference, answer):
     results = []
     for claim in split_claims(answer):
         candidates = rank_excerpts(claim, reference)
         excerpt = candidates[0] if candidates else ""
-        verdict, reason = _classify(claim, excerpt)
+        verdict, reason = _with_context(claim, excerpt)
         results.append(dict(claim=claim, verdict=verdict, reason=reason,
                             matched_excerpt=excerpt if verdict != "unsupported" else ""))
     return results
